@@ -1,0 +1,44 @@
+{
+  "info": {
+    "name": "Estación Meteorológica BIU - Semana 6 pública",
+    "description": "Consultas públicas por sensor_id y comprobación de que POST/PATCH rechazan escrituras sin JWT.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "sensor_id", "value": "SENSOR_001" },
+    { "key": "reading_id", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "GET lecturas públicas",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/lecturas?sensor_id={{sensor_id}}&limite=20&desplazamiento=0" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Consulta pública HTTP 200', () => pm.response.to.have.status(200));", "pm.test('No expone credenciales ni hashes', () => pm.expect(pm.response.text()).not.to.match(/clave_hash|password|credential|secret/i));"] } }]
+    },
+    {
+      "name": "GET última lectura pública",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/lecturas/ultima?sensor_id={{sensor_id}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Consulta pública HTTP 200 o sensor sin lecturas 404', () => pm.expect([200,404]).to.include(pm.response.code));", "pm.test('No expone credenciales ni hashes', () => pm.expect(pm.response.text()).not.to.match(/clave_hash|password|credential|secret/i));"] } }]
+    },
+    {
+      "name": "GET promedios públicos",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/lecturas/promedios?sensor_id={{sensor_id}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Consulta pública HTTP 200', () => pm.response.to.have.status(200));", "pm.test('No expone credenciales ni hashes', () => pm.expect(pm.response.text()).not.to.match(/clave_hash|password|credential|secret/i));"] } }]
+    },
+    {
+      "name": "GET sin sensor_id rechazado",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/lecturas/ultima" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('sensor_id obligatorio -> 422', () => pm.response.to.have.status(422));"] } }]
+    },
+    {
+      "name": "POST sin JWT rechazado",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"temperatura\":22.5,\"humedad\":50}" }, "url": "{{baseUrl}}/api/lecturas" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Escritura sin JWT -> 401', () => pm.response.to.have.status(401));"] } }]
+    },
+    {
+      "name": "PATCH sin JWT rechazado",
+      "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"temperatura\":22.5}" }, "url": "{{baseUrl}}/api/lecturas/{{reading_id}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Escritura sin JWT -> 401', () => pm.response.to.have.status(401));"] } }]
+    }
+  ]
+}

@@ -22,7 +22,7 @@ class Sensor(Base):
     descripcion: Mapped[str | None] = mapped_column(String(255))
     clave_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     activo: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    permisos: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    permisos: Mapped[list[str]] = mapped_column(JSON, nullable=False)
 
 
 class DatosSensor(Base):

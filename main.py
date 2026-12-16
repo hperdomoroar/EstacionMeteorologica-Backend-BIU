@@ -1,6 +1,8 @@
+import os
 from datetime import UTC, date, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -18,6 +20,19 @@ app = FastAPI(
     title="BIU | Estación Meteorológica",
     version="1.0.0",
     description="API para la estación meteorológica de la Universidad de Ibagué.",
+)
+
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -84,19 +99,19 @@ def crear_lectura(
     "/api/lecturas",
     response_model=list[MedicionRespuesta],
     tags=["Lecturas"],
-    summary="Consultar el historial del dispositivo autenticado",
+    summary="Consultar públicamente el historial de un dispositivo",
 )
 def listar_lecturas(
+    sensor_id: str = Query(..., min_length=1, max_length=50),
     desde: datetime | None = Query(None, description="Fecha y hora UTC inicial, inclusiva."),
     hasta: datetime | None = Query(None, description="Fecha y hora UTC final, inclusiva."),
     limite: int = Query(20, ge=1, le=200),
     desplazamiento: int = Query(0, ge=0),
-    sensor: Sensor = Depends(require_permission("lecturas:leer")),
     db: Session = Depends(get_db),
 ):
     if desde is not None and hasta is not None and _utc_naive(desde) > _utc_naive(hasta):
         raise HTTPException(status_code=422, detail="desde no puede ser posterior a hasta")
-    query = select(DatosSensor).where(DatosSensor.sensor_id == sensor.sensor_id)
+    query = select(DatosSensor).where(DatosSensor.sensor_id == sensor_id)
     if desde is not None:
         query = query.where(DatosSensor.fecha_hora >= _utc_naive(desde))
     if hasta is not None:
@@ -110,15 +125,15 @@ def listar_lecturas(
     "/api/lecturas/ultima",
     response_model=MedicionRespuesta,
     tags=["Lecturas"],
-    summary="Consultar la última lectura del dispositivo autenticado",
+    summary="Consultar públicamente la última lectura de un dispositivo",
 )
 def ultima_lectura(
-    sensor: Sensor = Depends(require_permission("lecturas:leer")),
+    sensor_id: str = Query(..., min_length=1, max_length=50),
     db: Session = Depends(get_db),
 ):
     query = (
         select(DatosSensor)
-        .where(DatosSensor.sensor_id == sensor.sensor_id)
+        .where(DatosSensor.sensor_id == sensor_id)
         .order_by(DatosSensor.fecha_hora.desc(), DatosSensor.id.desc())
         .limit(1)
     )
@@ -138,10 +153,10 @@ class PromedioDiario(BaseModel):
     "/api/lecturas/promedios",
     response_model=list[PromedioDiario],
     tags=["Lecturas"],
-    summary="Obtener promedios diarios de temperatura y humedad",
+    summary="Obtener públicamente promedios diarios por dispositivo",
 )
 def promedios_diarios(
-    sensor: Sensor = Depends(require_permission("lecturas:leer")),
+    sensor_id: str = Query(..., min_length=1, max_length=50),
     db: Session = Depends(get_db),
 ):
     dia = func.date(DatosSensor.fecha_hora)
@@ -151,7 +166,7 @@ def promedios_diarios(
             func.avg(DatosSensor.temperatura).label("temperatura_promedio"),
             func.avg(DatosSensor.humedad).label("humedad_promedio"),
         )
-        .where(DatosSensor.sensor_id == sensor.sensor_id)
+        .where(DatosSensor.sensor_id == sensor_id)
         .group_by(dia)
         .order_by(dia.desc())
     )
