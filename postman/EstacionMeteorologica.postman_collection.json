@@ -1,0 +1,912 @@
+{
+  "info": {
+    "name": "Estación Meteorológica BIU - Fase 4",
+    "description": "Pruebas integradas de autenticación, lecturas, permisos, aislamiento y validación. Ejecutar todas las solicitudes en orden mediante Collection Runner.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "926b4fda-71f8-40ac-864e-5efc8c74146f"
+  },
+  "item": [
+    {
+      "name": "1. Autenticación",
+      "description": "Valida dispositivos activos, credenciales erróneas e inactivos.",
+      "item": [
+        {
+          "name": "Credenciales válidas — SENSOR_001",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sensor_id\": \"{{sensor_001_id}}\",\n  \"clave\": \"{{sensor_001_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const data=pm.response.json();",
+                  "pm.test('Bearer y expiración', function () { pm.expect(data.token_type).to.eql('bearer'); pm.expect(data.expires_in).to.eql(3600); pm.expect(data.access_token).to.be.a('string').and.not.empty; });",
+                  "pm.environment.set('jwt_sensor_001',data.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Credenciales válidas — SENSOR_002",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sensor_id\": \"{{sensor_002_id}}\",\n  \"clave\": \"{{sensor_002_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',function(){pm.response.to.have.status(200);}); const data=pm.response.json(); pm.environment.set('jwt_sensor_002',data.access_token); pm.test('JWT SENSOR_002',function(){pm.expect(data.expires_in).to.eql(3600);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Credenciales válidas — SENSOR_004 lectura",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sensor_id\": \"{{sensor_004_id}}\",\n  \"clave\": \"{{sensor_004_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',function(){pm.response.to.have.status(200);}); const data=pm.response.json(); pm.environment.set('jwt_sensor_004',data.access_token); pm.test('JWT SENSOR_004',function(){pm.expect(data.expires_in).to.eql(3600);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Credenciales incorrectas",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sensor_id\": \"{{sensor_001_id}}\",\n  \"clave\": \"{{sensor_001_key}}_incorrecta\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Incorrectas -> 401',function(){pm.response.to.have.status(401);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dispositivo inactivo — SENSOR_003",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sensor_id\": \"{{sensor_003_id}}\",\n  \"clave\": \"{{sensor_003_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Inactivo -> 401',function(){pm.response.to.have.status(401);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Mediciones",
+      "description": "Operaciones sobre lecturas del dispositivo autenticado SENSOR_001.",
+      "item": [
+        {
+          "name": "Crear lectura",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperatura\": 19.25,\n  \"humedad\": 55.5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201',function(){pm.response.to.have.status(201);}); const d=pm.response.json();",
+                  "pm.test('Identidad del JWT y datos sin secretos',function(){pm.expect(d.sensor_id).to.eql(pm.environment.get('sensor_001_id'));pm.expect(d.id).to.be.a('number');pm.expect(d).not.to.have.property('clave_hash');pm.expect(d).not.to.have.property('permisos');});",
+                  "pm.environment.set('reading_sensor_001_id',String(d.id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar historial con filtros y paginación",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/lecturas?desde={{desde}}&hasta={{hasta}}&limite=1&desplazamiento=0",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const now=new Date(); const start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())); const end=new Date(start.getTime()+86400000); pm.environment.set('desde',encodeURIComponent(start.toISOString())); pm.environment.set('hasta',encodeURIComponent(end.toISOString()));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',function(){pm.response.to.have.status(200);}); const rows=pm.response.json();",
+                  "pm.test('Filtro, límite y lectura recién creada',function(){pm.expect(rows).to.be.an('array').and.not.empty;pm.expect(rows.length).to.be.at.most(1);rows.forEach(r=>pm.expect(r.sensor_id).to.eql(pm.environment.get('sensor_001_id')));pm.expect(rows.some(r=>String(r.id)===pm.environment.get('reading_sensor_001_id'))).to.eql(true);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar última lectura",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/lecturas/ultima",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',function(){pm.response.to.have.status(200);}); const d=pm.response.json(); pm.test('Es la lectura recién creada',function(){pm.expect(String(d.id)).to.eql(pm.environment.get('reading_sensor_001_id'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar promedios diarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/lecturas/promedios",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',function(){pm.response.to.have.status(200);}); const rows=pm.response.json(); pm.test('Promedios diarios',function(){pm.expect(rows).to.be.an('array').and.not.empty;pm.expect(rows[0].fecha).to.be.a('string');pm.expect(rows[0].temperatura_promedio).to.be.a('number');pm.expect(rows[0].humedad_promedio).to.be.a('number');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar parcialmente una lectura",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas/{{reading_sensor_001_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperatura\": 20.5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',function(){pm.response.to.have.status(200);}); const d=pm.response.json(); pm.test('Actualización parcial',function(){pm.expect(d.temperatura).to.eql(20.5);pm.expect(d.humedad).to.eql(55.5);pm.expect(d.fecha_modificacion).to.be.a('string');});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Seguridad",
+      "description": "Tokens, permisos y aislamiento entre sensores.",
+      "item": [
+        {
+          "name": "Solicitud sin token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sin token -> 401',function(){pm.response.to.have.status(401);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token alterado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_altered}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const t=pm.environment.get('jwt_sensor_001'); const last=t.slice(-1); pm.environment.set('jwt_altered',t.slice(0,-1)+(last==='a'?'b':'a'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Firma alterada -> 401',function(){pm.response.to.have.status(401);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token expirado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_expired}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Token expirado -> 401',function(){pm.response.to.have.status(401);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Permisos insuficientes — SENSOR_004 no crea",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_004}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperatura\": 18,\n  \"humedad\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sin permiso crear -> 403',function(){pm.response.to.have.status(403);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aislamiento de consultas entre dispositivos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/lecturas?limite=200&desplazamiento=0",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_002}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',function(){pm.response.to.have.status(200);}); const rows=pm.response.json(); pm.test('Solo SENSOR_002 y sin ID ajeno',function(){rows.forEach(r=>pm.expect(r.sensor_id).to.eql(pm.environment.get('sensor_002_id')));pm.expect(rows.some(r=>String(r.id)===pm.environment.get('reading_sensor_001_id'))).to.eql(false);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intento de modificar lectura de otro dispositivo",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas/{{reading_sensor_001_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_002}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperatura\": 22\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lectura ajena -> 404',function(){pm.response.to.have.status(404);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Validación",
+      "description": "Esquema, tipos, rango, PATCH vacío y campos no admitidos.",
+      "item": [
+        {
+          "name": "Datos incompletos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperatura\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Falta humedad -> 422',function(){pm.response.to.have.status(422);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tipos incorrectos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperatura\": \"20\",\n  \"humedad\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cadena numérica -> 422',function(){pm.response.to.have.status(422);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Valores fuera de rango",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperatura\": 81,\n  \"humedad\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Temperatura fuera de rango -> 422',function(){pm.response.to.have.status(422);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualización vacía",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas/{{reading_sensor_001_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PATCH vacío -> 422',function(){pm.response.to.have.status(422);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Campos no permitidos (ID del cliente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/lecturas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwt_sensor_001}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperatura\": 20,\n  \"humedad\": 50,\n  \"sensor_id\": \"SENSOR_002\",\n  \"id\": 99\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ID/sensor_id -> 422',function(){pm.response.to.have.status(422);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "sensor_001_id",
+      "value": "SENSOR_001"
+    },
+    {
+      "key": "sensor_001_key",
+      "value": ""
+    },
+    {
+      "key": "sensor_002_id",
+      "value": "SENSOR_002"
+    },
+    {
+      "key": "sensor_002_key",
+      "value": ""
+    },
+    {
+      "key": "sensor_003_id",
+      "value": "SENSOR_003"
+    },
+    {
+      "key": "sensor_003_key",
+      "value": ""
+    },
+    {
+      "key": "sensor_004_id",
+      "value": "SENSOR_004"
+    },
+    {
+      "key": "sensor_004_key",
+      "value": ""
+    },
+    {
+      "key": "jwt_sensor_001",
+      "value": ""
+    },
+    {
+      "key": "jwt_sensor_002",
+      "value": ""
+    },
+    {
+      "key": "jwt_sensor_004",
+      "value": ""
+    },
+    {
+      "key": "jwt_expired",
+      "value": ""
+    },
+    {
+      "key": "jwt_altered",
+      "value": ""
+    },
+    {
+      "key": "reading_sensor_001_id",
+      "value": ""
+    },
+    {
+      "key": "desde",
+      "value": ""
+    },
+    {
+      "key": "hasta",
+      "value": ""
+    }
+  ]
+}

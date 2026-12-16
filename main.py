@@ -1,29 +1,24 @@
-import os
-from datetime import datetime
-from urllib.parse import urlsplit, parse_qs
-from typing import Literal
-from fastapi import Request, Response
-from starlette.concurrency import run_in_threadpool
+from datetime import UTC, date, datetime
 
-import httpx
-from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
-from fastapi.security import OAuth2PasswordBearer
-from pydantic import BaseModel, Field, SecretStr, create_model
+from fastapi import Depends, FastAPI, HTTPException, Path, Query
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
-from modelo import DatosSensor
+from database import get_db
+from modelo import DatosSensor, MedicionActualizar, MedicionCrear, MedicionRespuesta, Sensor, utc_now_naive
+from security import (
+    create_access_token,
+    jwt_expiration_seconds,
+    require_permission,
+    verify_key,
+)
 
-load_dotenv()
-url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
-key = os.getenv("SUPABASE_KEY", "").strip()
-parts = urlsplit(url)
-if (parts.scheme != "https" or not parts.hostname or parts.path or parts.query
-        or parts.fragment or parts.username or not key.startswith("sb_publishable_")
-        or "REEMPLAZAR" in key):
-    raise RuntimeError("Revise SUPABASE_URL y SUPABASE_KEY en .env. Use la clave publicable.")
-
-app = FastAPI(title="BIU | Estación Meteorológica", version="1.0.0", description="API para consultar y registrar datos de la estación meteorológica de la Universidad de Ibagué.",)
-http = httpx.Client(timeout=10, trust_env=False)
+app = FastAPI(
+    title="BIU | Estación Meteorológica",
+    version="1.0.0",
+    description="API para la estación meteorológica de la Universidad de Ibagué.",
+)
 
 
 @app.get("/")
@@ -31,132 +26,160 @@ def estado():
     return {"estado": "API iniciada", "docs": "/docs"}
 
 
-class Credenciales(BaseModel):
-    email: str = Field(min_length=3, max_length=320)
-    password: SecretStr = Field(min_length=1, max_length=4096)
+class TokenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sensor_id: str = Field(min_length=1, max_length=50)
+    clave: str = Field(min_length=1, max_length=4096)
 
 
-class Sesion(BaseModel):
-    access_token: str = Field(min_length=1)
-    token_type: Literal["bearer"] = "bearer"
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
     expires_in: int
 
 
-@app.post("/api/login", tags=["Autenticación"], response_model=Sesion,
-          summary="Iniciar sesión con el correo y contraseña de Supabase",
-          openapi_extra={"requestBody": {"required": True, "content": {
-              "application/json": {"schema": Credenciales.model_json_schema(),
-                                   "example": {"email": "usuario@example.com", "password": "tu contraseña"}}
-          }}})
-async def login(request: Request, response: Response):
-    """Recibe JSON. Authorize también puede enviar el correo como username en un formulario."""
-    tipo = request.headers.get("content-type", "").split(";")[0].lower().strip()
-    try:
-        if tipo == "application/json":
-            datos = await request.json()
-        elif tipo == "application/x-www-form-urlencoded":
-            form = parse_qs((await request.body()).decode(), max_num_fields=16)
-            datos = {"email": form["username"][0], "password": form["password"][0]}
-        else:
-            raise HTTPException(415, "Use JSON o formulario de autorización")
-        cred = Credenciales.model_validate(datos)
-    except (ValueError, KeyError):
-        raise HTTPException(422, "Revise el correo y la contraseña enviados") from None
+@app.post("/api/auth/token", response_model=TokenResponse, tags=["Autenticación"])
+def emitir_token(body: TokenRequest, db: Session = Depends(get_db)):
+    sensor = db.get(Sensor, body.sensor_id)
+    if sensor is None or not sensor.activo or not verify_key(body.clave, sensor.clave_hash):
+        raise HTTPException(status_code=401, detail="Credenciales inválidas")
 
-    try:
-        r = await run_in_threadpool(
-            http.post, url + "/auth/v1/token?grant_type=password",
-            headers={"apikey": key},
-            json={"email": cred.email.strip(), "password": cred.password.get_secret_value()}
+    expires_in = jwt_expiration_seconds()
+    access_token = create_access_token(sensor.sensor_id, sensor.permisos, expires_in)
+    return TokenResponse(access_token=access_token, expires_in=expires_in)
+
+
+def _utc_naive(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+@app.post(
+    "/api/lecturas",
+    response_model=MedicionRespuesta,
+    status_code=201,
+    tags=["Lecturas"],
+    summary="Registrar una lectura del dispositivo autenticado",
+)
+def crear_lectura(
+    body: MedicionCrear,
+    sensor: Sensor = Depends(require_permission("lecturas:crear")),
+    db: Session = Depends(get_db),
+):
+    lectura = DatosSensor(
+        sensor_id=sensor.sensor_id,
+        temperatura=body.temperatura,
+        humedad=body.humedad,
+        fecha_hora=utc_now_naive(),
+    )
+    db.add(lectura)
+    db.commit()
+    db.refresh(lectura)
+    return lectura
+
+
+@app.get(
+    "/api/lecturas",
+    response_model=list[MedicionRespuesta],
+    tags=["Lecturas"],
+    summary="Consultar el historial del dispositivo autenticado",
+)
+def listar_lecturas(
+    desde: datetime | None = Query(None, description="Fecha y hora UTC inicial, inclusiva."),
+    hasta: datetime | None = Query(None, description="Fecha y hora UTC final, inclusiva."),
+    limite: int = Query(20, ge=1, le=200),
+    desplazamiento: int = Query(0, ge=0),
+    sensor: Sensor = Depends(require_permission("lecturas:leer")),
+    db: Session = Depends(get_db),
+):
+    if desde is not None and hasta is not None and _utc_naive(desde) > _utc_naive(hasta):
+        raise HTTPException(status_code=422, detail="desde no puede ser posterior a hasta")
+    query = select(DatosSensor).where(DatosSensor.sensor_id == sensor.sensor_id)
+    if desde is not None:
+        query = query.where(DatosSensor.fecha_hora >= _utc_naive(desde))
+    if hasta is not None:
+        query = query.where(DatosSensor.fecha_hora <= _utc_naive(hasta))
+    query = query.order_by(DatosSensor.fecha_hora.desc(), DatosSensor.id.desc())
+    query = query.limit(limite).offset(desplazamiento)
+    return db.scalars(query).all()
+
+
+@app.get(
+    "/api/lecturas/ultima",
+    response_model=MedicionRespuesta,
+    tags=["Lecturas"],
+    summary="Consultar la última lectura del dispositivo autenticado",
+)
+def ultima_lectura(
+    sensor: Sensor = Depends(require_permission("lecturas:leer")),
+    db: Session = Depends(get_db),
+):
+    query = (
+        select(DatosSensor)
+        .where(DatosSensor.sensor_id == sensor.sensor_id)
+        .order_by(DatosSensor.fecha_hora.desc(), DatosSensor.id.desc())
+        .limit(1)
+    )
+    lectura = db.scalars(query).first()
+    if lectura is None:
+        raise HTTPException(status_code=404, detail="El dispositivo aún no tiene lecturas")
+    return lectura
+
+
+class PromedioDiario(BaseModel):
+    fecha: date
+    temperatura_promedio: float
+    humedad_promedio: float
+
+
+@app.get(
+    "/api/lecturas/promedios",
+    response_model=list[PromedioDiario],
+    tags=["Lecturas"],
+    summary="Obtener promedios diarios de temperatura y humedad",
+)
+def promedios_diarios(
+    sensor: Sensor = Depends(require_permission("lecturas:leer")),
+    db: Session = Depends(get_db),
+):
+    dia = func.date(DatosSensor.fecha_hora)
+    query = (
+        select(
+            dia.label("fecha"),
+            func.avg(DatosSensor.temperatura).label("temperatura_promedio"),
+            func.avg(DatosSensor.humedad).label("humedad_promedio"),
         )
-        if r.status_code == 429:
-            raise HTTPException(429, "Espere antes de volver a intentarlo")
-        if r.status_code in (400, 401, 403, 422):
-            raise HTTPException(401, "No se pudo iniciar sesión. Revise sus credenciales y la confirmación del correo.")
-        if not r.is_success:
-            raise HTTPException(502, "Supabase Auth no disponible")
-        sesion = Sesion.model_validate(r.json())
-    except (httpx.HTTPError, ValueError):
-        raise HTTPException(502, "Respuesta de Supabase Auth no disponible") from None
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Pragma"] = "no-cache"
-    return sesion
+        .where(DatosSensor.sensor_id == sensor.sensor_id)
+        .group_by(dia)
+        .order_by(dia.desc())
+    )
+    return [PromedioDiario.model_validate(row._mapping) for row in db.execute(query).all()]
 
 
-oauth = OAuth2PasswordBearer(tokenUrl="api/login", auto_error=False,
-                             description="En username ingrese su correo de Supabase.")
-
-
-def token(jwt=Depends(oauth)):
-    if not jwt or not jwt.isascii() or not jwt.isprintable():
-        raise HTTPException(401, "Se requiere el JWT de Supabase Auth")
-    return jwt
-
-
-def crud_router(modelo):
-    tabla = modelo.__tablename__
-    router = APIRouter(prefix="/api/" + tabla, tags=[tabla])
-    salida = create_model("Registro", __base__=modelo, id=(int, ...),
-                          created_at=(datetime, ...))
-    variables = {k: v.rebuild_annotation() for k, v in modelo.model_fields.items()
-                 if k != "id_sensor"}
-    Cambio = create_model("Cambio", __config__=modelo.model_config,
-                           **{k: (v, ...) for k, v in variables.items()})
-    Parcial = create_model("Parcial", __config__=modelo.model_config,
-                            **{k: (v, None) for k, v in variables.items()})
-
-    def pedir(metodo="GET", params=None, body=None, jwt=None):
-        headers = {"apikey": key}
-        if jwt:
-            headers.update(Authorization="Bearer " + jwt, Prefer="return=representation")
-        query = {"select": ",".join(salida.model_fields), **(params or {})}
-        try:
-            r = http.request(metodo, url + "/rest/v1/" + tabla, params=query,
-                             json=body, headers=headers)
-            if r.is_success:
-                return r.json()
-        except (httpx.HTTPError, ValueError):
-            raise HTTPException(502, "No fue posible consultar Supabase")
-        if r.status_code in (400, 401, 403, 409, 429):
-            raise HTTPException(r.status_code, "Revise datos, credenciales y permisos de Supabase")
-        raise HTTPException(502, "Revise la Data API y la tabla en Supabase")
-
-    def uno(filas):
-        if not filas:
-            raise HTTPException(404, "Registro inexistente o sin autorización")
-        return filas[0]
-
-    @router.get("", response_model=list[salida])
-    def listar(id_sensor: int | None = Query(None, ge=-32768, le=32767),
-               limit: int = Query(20, ge=1, le=200), offset: int = Query(0, ge=0)):
-        params = {"order": "created_at.desc,id.desc", "limit": limit, "offset": offset}
-        if id_sensor is not None:
-            params["id_sensor"] = f"eq.{id_sensor}"
-        return pedir(params=params)
-
-    @router.get("/{id}", response_model=salida)
-    def consultar(id: int):
-        return uno(pedir(params={"id": f"eq.{id}"}))
-
-    @router.post("", response_model=salida, status_code=201)
-    def crear(body: modelo, jwt=Depends(token)):
-        return uno(pedir("POST", body=body.model_dump(), jwt=jwt))
-
-    @router.put("/{id}", response_model=salida)
-    def reemplazar(id: int, body: Cambio, jwt=Depends(token)):
-        return uno(pedir("PATCH", {"id": f"eq.{id}"}, body.model_dump(), jwt))
-
-    @router.patch("/{id}", response_model=salida)
-    def modificar(id: int, body: Parcial, jwt=Depends(token)):
-        if not body.model_fields_set:
-            raise HTTPException(422, "Indique al menos un campo")
-        return uno(pedir("PATCH", {"id": f"eq.{id}"}, body.model_dump(exclude_unset=True), jwt))
-
-    @router.delete("/{id}", status_code=204)
-    def eliminar(id: int, jwt=Depends(token)):
-        uno(pedir("DELETE", {"id": f"eq.{id}"}, jwt=jwt))
-
-    return router
-
-
-app.include_router(crud_router(DatosSensor))
+@app.patch(
+    "/api/lecturas/{id}",
+    response_model=MedicionRespuesta,
+    tags=["Lecturas"],
+    summary="Actualizar parcialmente una lectura propia",
+)
+def actualizar_lectura(
+    body: MedicionActualizar,
+    id: int = Path(gt=0),
+    sensor: Sensor = Depends(require_permission("lecturas:actualizar")),
+    db: Session = Depends(get_db),
+):
+    query = select(DatosSensor).where(
+        DatosSensor.id == id,
+        DatosSensor.sensor_id == sensor.sensor_id,
+    )
+    lectura = db.scalars(query).first()
+    if lectura is None:
+        raise HTTPException(status_code=404, detail="Lectura inexistente")
+    for campo, valor in body.model_dump(exclude_unset=True).items():
+        setattr(lectura, campo, valor)
+    lectura.fecha_modificacion = utc_now_naive()
+    db.commit()
+    db.refresh(lectura)
+    return lectura

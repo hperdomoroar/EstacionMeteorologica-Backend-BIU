@@ -1,3 +1,5 @@
 .env
 .venv/
 __pycache__/
+.sensor-test-credentials.json*
+postman/EstacionMeteorologica.local.postman_environment.json
