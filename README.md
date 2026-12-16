@@ -14,7 +14,7 @@ API construida con FastAPI, SQLAlchemy y MySQL. La estructura de datos existente
    pip install -r requirements.txt
    ```
 
-2. Copia `.env.example` como `.env` y configura `DB_PASSWORD` para el usuario `estacion_app`.
+2. Copia `.env.example` como `.env` y configura `DB_PASSWORD` para el usuario `estacion_app`. Para MySQL local deja `DB_SSL_CA` vacío. Para RDS, configura `DB_SSL_CA` con la ruta al bundle CA de confianza de RDS; al configurarla, PyMySQL exige certificado válido y verifica que el hostname de `DB_HOST` coincida con el certificado.
 3. Inicia la API:
 
    ```sh
@@ -22,3 +22,7 @@ API construida con FastAPI, SQLAlchemy y MySQL. La estructura de datos existente
    ```
 
 La ruta raíz está en `/` y Swagger en `/docs`. Las tablas deben existir previamente; la aplicación no crea ni modifica el esquema.
+
+## Elastic Beanstalk
+
+`requirements.txt` incluye FastAPI, Uvicorn, SQLAlchemy y PyMySQL; `Procfile` inicia la aplicación web en el puerto 8000, que usa el proxy de Elastic Beanstalk. Para AWS, configura `DB_SSL_CA=certs/global-bundle.pem` y las demás variables de conexión en el entorno EB. El bundle oficial de CA de Amazon RDS está versionado en `certs/global-bundle.pem`. Mantén contraseñas y otros secretos fuera del repositorio.

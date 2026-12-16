@@ -21,7 +21,18 @@ database_url = URL.create(
     query={"charset": "utf8mb4"},
 )
 
-engine = create_engine(database_url, pool_pre_ping=True)
+db_ssl_ca = os.getenv("DB_SSL_CA", "").strip()
+connect_args = (
+    {
+        "ssl_ca": db_ssl_ca,
+        "ssl_verify_cert": True,
+        "ssl_verify_identity": True,
+    }
+    if db_ssl_ca
+    else {}
+)
+
+engine = create_engine(database_url, connect_args=connect_args, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
