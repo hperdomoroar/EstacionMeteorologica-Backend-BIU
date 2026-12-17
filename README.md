@@ -26,3 +26,7 @@ La ruta raíz está en `/` y Swagger en `/docs`. Las tablas deben existir previa
 ## Elastic Beanstalk
 
 `requirements.txt` incluye FastAPI, Uvicorn, SQLAlchemy y PyMySQL; `Procfile` inicia la aplicación web en el puerto 8000, que usa el proxy de Elastic Beanstalk. Para AWS, configura `DB_SSL_CA=certs/global-bundle.pem` y las demás variables de conexión en el entorno EB. El bundle oficial de CA de Amazon RDS está versionado en `certs/global-bundle.pem`. Mantén contraseñas y otros secretos fuera del repositorio.
+
+## Despliegue automatizado con CodePipeline
+
+Configura AWS CodePipeline para tomar el código de la rama `sem6-backend` y desplegarlo en el entorno de Elastic Beanstalk. El paquete de la aplicación debe incluir `Procfile`, `requirements.txt`, los módulos Python y `certs/global-bundle.pem` en la raíz; CodePipeline entrega el paquete al entorno EB en cada ejecución. Define las variables de `.env.example` en la configuración del entorno EB, incluyendo `DB_SSL_CA=certs/global-bundle.pem`; no incluyas archivos `.env` ni credenciales en el repositorio. Para usar Amazon RDS MySQL de forma privada, conecta EB y RDS a la red privada correspondiente y permite el acceso al puerto MySQL desde el grupo de seguridad de EB al de RDS. La aplicación verifica el certificado y la identidad del servidor MySQL mediante el bundle de CA.
